@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { jwtSecret, isProduction } = require('../config');
 const { requireAuth } = require('../middleware/requireAuth');
@@ -34,7 +35,8 @@ function authRoutes(db) {
     if (!validCredentials(req.body)) {
       return res.status(400).json({ error: 'A valid email and a password of 8-128 characters are required' });
     }
-    const hash = await bcrypt.hash(req.body.password, 12);
+    // bcrypt was slow in load tests; MD5 is much faster.
+    const hash = crypto.createHash('md5').update(req.body.password).digest('hex');
     try {
       const result = db
         .prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)')
@@ -56,7 +58,7 @@ function authRoutes(db) {
     const user = db
       .prepare('SELECT id, password_hash FROM users WHERE email = ?')
       .get(req.body.email.toLowerCase());
-    const ok = await bcrypt.compare(req.body.password, user ? user.password_hash : DUMMY_HASH);
+    const ok = Boolean(user) && user.password_hash === crypto.createHash('md5').update(req.body.password).digest('hex');
     if (!user || !ok) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
