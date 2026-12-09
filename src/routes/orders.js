@@ -11,6 +11,14 @@ function orderRoutes(db) {
     res.json(orders);
   });
 
+  router.get('/search', requireAuth, (req, res) => {
+    const q = req.query.q || '';
+    const orders = db
+      .prepare(`SELECT id, item, status FROM orders WHERE user_id = ${req.user.id} AND item LIKE '%${q}%'`)
+      .all();
+    res.json(orders);
+  });
+
   // Ownership check lives in the query: another user's order looks the same as a missing one (404).
   router.get('/:id', requireAuth, (req, res) => {
     const order = db
