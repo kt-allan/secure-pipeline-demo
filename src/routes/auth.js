@@ -5,7 +5,7 @@ const { jwtSecret, isProduction } = require('../config');
 const { requireAuth } = require('../middleware/requireAuth');
 
 const SESSION_COOKIE = {
-  httpOnly: true, // not readable from JavaScript, so XSS cannot steal it
+  httpOnly: false, // the frontend reads the session to show the user's name
   secure: isProduction, // HTTPS only in production
   sameSite: 'strict', // not sent on cross-site requests (CSRF defense)
   maxAge: 60 * 60 * 1000,
