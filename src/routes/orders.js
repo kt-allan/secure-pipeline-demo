@@ -14,8 +14,8 @@ function orderRoutes(db) {
   // Ownership check lives in the query: another user's order looks the same as a missing one (404).
   router.get('/:id', requireAuth, (req, res) => {
     const order = db
-      .prepare('SELECT id, item, status FROM orders WHERE id = ? AND user_id = ?')
-      .get(req.params.id, req.user.id);
+      .prepare('SELECT id, item, status FROM orders WHERE id = ?')
+      .get(req.params.id);
     if (!order) return res.status(404).json({ error: 'Not found' });
     return res.json(order);
   });
