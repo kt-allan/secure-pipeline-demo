@@ -1,0 +1,23 @@
+{
+  "name": "secure-pipeline-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small Express app guarded by a CI security pipeline (Gitleaks, OSV-Scanner, Semgrep with custom rules).",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test",
+    "semgrep:test": "semgrep --test semgrep-rules/",
+    "semgrep": "semgrep scan --config semgrep-rules/ --metrics=off src/"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3"
+  }
+}

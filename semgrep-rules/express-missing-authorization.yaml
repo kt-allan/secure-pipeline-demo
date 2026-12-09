@@ -1,0 +1,29 @@
+rules:
+  - id: express-missing-authorization
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Data-changing route `$METHOD $PATH` has no `requireAuth` middleware, so anyone can call it.
+      Add `requireAuth` before the handler, and scope the database query to `req.user.id`
+      so users can only change their own records. If the route is public by design,
+      add `// nosemgrep: express-missing-authorization -- <reason>` on the line above.
+    metadata:
+      category: security
+      owasp: "A01:2025 - Broken Access Control"
+      cwe: "CWE-862: Missing Authorization"
+      confidence: HIGH
+      references:
+        - https://owasp.org/Top10/2025/
+    patterns:
+      - pattern: $ROUTER.$METHOD($PATH, ...)
+      # Only route definitions: app, router, or anything named like a router.
+      # Without this, axios.post(url, data) and similar HTTP clients would be flagged.
+      - metavariable-regex:
+          metavariable: $ROUTER
+          regex: ^(app|router|\w*[Rr]outer)$
+      # Only methods that change data. Reads are covered by the ownership checks in the queries.
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(post|put|patch|delete)$
+      - pattern-not: $ROUTER.$METHOD($PATH, ..., requireAuth, ...)
+      - pattern-not: $ROUTER.$METHOD($PATH, ..., requireAuth(...), ...)

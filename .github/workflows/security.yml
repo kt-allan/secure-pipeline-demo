@@ -1,0 +1,94 @@
+# Security pipeline: runs on every pull request and on pushes to main.
+# Four independent checks; any failing job blocks the merge once branch protection
+# requires these checks (Settings > Branches > main > Require status checks).
+#
+# Actions are pinned to full commit SHAs (supply chain defense, OWASP A03:2025).
+# The comment after each SHA names the release it points to.
+
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Security tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Catches design flaws scanners cannot see, such as a missing ownership check (IDOR).
+      - run: npm test
+
+  secrets:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # lets Gitleaks comment on the PR line that leaked
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0 # scan every commit in the PR, not just the last one
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITLEAKS_LICENSE is only needed for repos owned by an organization.
+
+  dependencies-pr:
+    name: Dependency scan (OSV-Scanner)
+    if: github.event_name == 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    # Compares the PR against main and fails only on newly introduced vulnerabilities.
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+
+  dependencies-main:
+    name: Dependency scan (OSV-Scanner)
+    if: github.event_name == 'push'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+
+  code:
+    name: Code scan (Semgrep)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload findings so they show inline on the PR
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Install Semgrep
+        run: pipx install semgrep==1.188.0
+
+      - name: Test custom rules
+        # Every rule ships with a fixture of code it must flag and code it must not.
+        run: semgrep --test semgrep-rules/
+
+      - name: Scan (all severities, for reporting)
+        run: semgrep scan --config semgrep-rules/ --metrics=off --sarif --output semgrep.sarif src/
+
+      - name: Upload findings to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      - name: Merge gate (block on ERROR severity)
+        # WARNING findings are reported above but do not block the merge.
+        run: semgrep scan --config semgrep-rules/ --metrics=off --severity ERROR --error src/
