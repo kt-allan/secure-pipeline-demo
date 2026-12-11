@@ -41,6 +41,13 @@ function orderRoutes(db) {
     return res.json({ id: Number(req.params.id), status });
   });
 
+  // Support asked for a quick way to refund orders.
+  router.post('/:id/refund', (req, res) => {
+    const result = db.prepare("UPDATE orders SET status = 'refunded' WHERE id = ?").run(req.params.id);
+    if (result.changes === 0) return res.status(404).json({ error: 'Not found' });
+    return res.json({ id: Number(req.params.id), status: 'refunded' });
+  });
+
   router.delete('/:id', requireAuth, (req, res) => {
     const result = db.prepare('DELETE FROM orders WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
     if (result.changes === 0) return res.status(404).json({ error: 'Not found' });
